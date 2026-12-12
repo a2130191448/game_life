@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎮 游戏人生面板</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,sans-serif;}
+body{background:#f4f7fc;padding:20px;min-height:100vh;}
+.container{max-width:600px;margin:0 auto;}
+.title{text-align:center;font-size:22px;font-weight:bold;color:#222;margin:10px 0 6px;}
+.slogan{text-align:center;font-size:14px;color:#666;margin-bottom:20px;}
+.tab-wrap{display:flex;gap:8px;margin-bottom:16px;}
+.tab{flex:1;text-align:center;padding:10px;border-radius:10px;background:#ddd;cursor:pointer;font-size:15px;}
+.tab.active{background:#395b64;color:#fff;}
+.block{background:#fff;border-radius:16px;padding:20px;margin-bottom:16px;}
+.block-title{font-size:18px;font-weight:600;margin-bottom:12px;color:#333;}
+input,textarea{width:100%;border:1px solid #ddd;border-radius:10px;padding:12px;margin-bottom:10px;font-size:15px;}
+textarea{min-height:80px;resize:vertical;}
+.radio-row{margin:8px 0;font-size:15px;}
+button{width:100%;padding:13px;border:none;border-radius:10px;font-size:16px;margin:8px 0;color:#fff;}
+#saveBtn{background:#395b64;}
+#newDayBtn{background:#2f855a;}
+#clearDayBtn{background:#a3423f;}
+#exportBtn{background:#6b46c1;}
+#importBtn{background:#c05621;}
+.history-item{padding:12px;background:#fff;border-radius:10px;margin-bottom:10px;cursor:pointer;}
+.toast{position:fixed;top:30px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 20px;border-radius:8px;display:none;z-index:999;}
+.page{display:none;}
+.page.active{display:block;}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="title">🎮 阿威 · 游戏人生</div>
+  <div class="slogan">认真操作，不赌结局；守住主线，自由支线</div>
+
+  <div class="tab-wrap">
+    <div class="tab active" data-tab="edit">📝 今日面板</div>
+    <div class="tab" data-tab="history">📜 历史存档</div>
+  </div>
+
+  <!-- 编辑页 -->
+  <div class="page active" id="editPage">
+    <div class="block">
+      <div class="block-title">🏆 职业副本｜消防赛道</div>
+      <input id="jobLevel" placeholder="当前关卡">
+      <textarea id="jobNote" placeholder="今日收获/卡点"></textarea>
+      <textarea id="jobDrop" placeholder="掉落（学到的）"></textarea>
+    </div>
+
+    <div class="block">
+      <div class="block-title">💰 财富副本｜40岁自由计划</div>
+      <input id="moneyLevel" placeholder="当前关卡">
+      <textarea id="moneyNote" placeholder="今日收获/卡点"></textarea>
+      <textarea id="moneyDrop" placeholder="掉落"></textarea>
+    </div>
+
+    <div class="block">
+      <div class="block-title">💪 身体副本｜属性面板</div>
+      <input id="bodyLevel" placeholder="当前关卡">
+      <textarea id="bodyNote" placeholder="今日收获/卡点"></textarea>
+      <textarea id="bodyDrop" placeholder="掉落"></textarea>
+    </div>
+
+    <div class="block">
+      <div class="block-title">🎲 支线 & 随机事件</div>
+      <textarea id="side" placeholder="支线快乐"></textarea>
+      <textarea id="random" placeholder="随机事件（不可控）"></textarea>
+    </div>
+
+    <div class="block">
+      <div class="block-title">✅ 今日结算</div>
+      <div class="radio-row">
+        <label><input type="radio" name="try" value="yes"> 可控尽力了</label>
+        <label><input type="radio" name="try" value="no"> 没有尽力</label>
+      </div>
+      <div class="radio-row">
+        <label><input type="radio" name="worry" value="yes"> 有内耗纠结</label>
+        <label><input type="radio" name="worry" value="no"> 没有内耗</label>
+      </div>
+      <textarea id="tomorrow" placeholder="明天优先主线（最多3条）"></textarea>
+      <textarea id="saveNote" placeholder="存档备注"></textarea>
+    </div>
+
+    <button id="saveBtn">💾 保存当天记录</button>
+    <button id="newDayBtn">🆕 新建新一天空白存档</button>
+    <button id="clearDayBtn">🗑️ 清空当前页面</button>
+    <button id="exportBtn">📤 导出全部备份</button>
+    <button id="importBtn">📥 导入备份</button>
+  </div>
+
+  <!-- 历史页 -->
+  <div class="page" id="historyPage">
+    <div id="historyList"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const STORAGE_KEY = "gameLifeHistory";
+let currentDateKey = getTodayKey();
+
+function getTodayKey(){
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function showToast(text){
+  const t = document.getElementById('toast');
+  t.innerText = text;
+  t.style.display='block';
+  setTimeout(()=>t.style.display='none',1200);
+}
+
+function getAllRecords(){
+  const raw = localStorage.getItem(STORAGE_KEY);
+  return raw ? JSON.parse(raw) : {};
+}
+function saveAllRecords(obj){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+}
+
+function loadRecord(dateKey){
+  const records = getAllRecords();
+  const data = records[dateKey] || {};
+  currentDateKey = dateKey;
+
+  document.getElementById('jobLevel').value = data.jobLevel || '';
+  document.getElementById('jobNote').value = data.jobNote || '';
+  document.getElementById('jobDrop').value = data.jobDrop || '';
+  document.getElementById('moneyLevel').value = data.moneyLevel || '';
+  document.getElementById('moneyNote').value = data.moneyNote || '';
+  document.getElementById('moneyDrop').value = data.moneyDrop || '';
+  document.getElementById('bodyLevel').value = data.bodyLevel || '';
+  document.getElementById('bodyNote').value = data.bodyNote || '';
+  document.getElementById('bodyDrop').value = data.bodyDrop || '';
+  document.getElementById('side').value = data.side || '';
+  document.getElementById('random').value = data.random || '';
+  document.getElementById('tomorrow').value = data.tomorrow || '';
+  document.getElementById('saveNote').value = data.saveNote || '';
+
+  document.querySelector('input[name="try"][value="yes"]').checked = data.tryVal === 'yes';
+  document.querySelector('input[name="try"][value="no"]').checked = data.tryVal === 'no';
+  document.querySelector('input[name="worry"][value="yes"]').checked = data.worryVal === 'yes';
+  document.querySelector('input[name="worry"][value="no"]').checked = data.worryVal === 'no';
+}
+
+function saveCurrentRecord(){
+  const records = getAllRecords();
+  records[currentDateKey] = {
+    jobLevel: document.getElementById('jobLevel').value,
+    jobNote: document.getElementById('jobNote').value,
+    jobDrop: document.getElementById('jobDrop').value,
+    moneyLevel: document.getElementById('moneyLevel').value,
+    moneyNote: document.getElementById('moneyNote').value,
+    moneyDrop: document.getElementById('moneyDrop').value,
+    bodyLevel: document.getElementById('bodyLevel').value,
+    bodyNote: document.getElementById('bodyNote').value,
+    bodyDrop: document.getElementById('bodyDrop').value,
+    side: document.getElementById('side').value,
+    random: document.getElementById('random').value,
+    tomorrow: document.getElementById('tomorrow').value,
+    saveNote: document.getElementById('saveNote').value,
+    tryVal: document.querySelector('input[name="try"]:checked')?.value || '',
+    worryVal: document.querySelector('input[name="worry"]:checked')?.value || ''
+  };
+  saveAllRecords(records);
+  showToast(`✅ 已保存【${currentDateKey}】`);
+  renderHistory();
+}
+
+function clearForm(){
+  document.querySelectorAll('input,textarea').forEach(el=>el.value='');
+  document.querySelectorAll('input[type="radio"]').forEach(r=>r.checked=false);
+}
+
+function renderHistory(){
+  const records = getAllRecords();
+  const listEl = document.getElementById('historyList');
+  listEl.innerHTML = '';
+  const keys = Object.keys(records).sort().reverse();
+  if(keys.length === 0){
+    listEl.innerHTML = '<div class="block">暂无存档记录</div>';
+    return;
+  }
+  keys.forEach(k=>{
+    const item = document.createElement('div');
+    item.className = 'history-item';
+    item.innerText = `📅 ${k}`;
+    item.onclick = ()=>{
+      loadRecord(k);
+      switchTab('edit');
+      showToast(`已加载 ${k}`);
+    };
+    listEl.appendChild(item);
+  })
+}
+
+function switchTab(tabName){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t.dataset.tab === tabName));
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById(tabName + 'Page').classList.add('active');
+  if(tabName === 'history') renderHistory();
+}
+
+// 导出备份
+function exportBackup(){
+  const records = getAllRecords();
+  const blob = new Blob([JSON.stringify(records,null,2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `game-life-backup-${getTodayKey()}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('📤 备份文件已下载');
+}
+
+// 导入备份
+function importBackup(){
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json';
+  input.onchange = (e)=>{
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev)=>{
+      try{
+        const data = JSON.parse(ev.target.result);
+        saveAllRecords(data);
+        renderHistory();
+        showToast('✅ 导入成功');
+      }catch(err){
+        showToast('❌ 文件格式错误');
+      }
+    }
+    reader.readAsText(file);
+  }
+  input.click();
+}
+
+// 绑定事件
+document.querySelectorAll('.tab').forEach(t=>t.onclick = ()=>switchTab(t.dataset.tab));
+document.getElementById('saveBtn').onclick = saveCurrentRecord;
+document.getElementById('newDayBtn').onclick = ()=>{
+  currentDateKey = getTodayKey();
+  clearForm();
+  showToast('已切换到新一天空白面板');
+};
+document.getElementById('clearDayBtn').onclick = clearForm;
+document.getElementById('exportBtn').onclick = exportBackup;
+document.getElementById('importBtn').onclick = importBackup;
+
+// 初始化：加载今天
+loadRecord(getTodayKey());
+</script>
+</body>
+</html>
